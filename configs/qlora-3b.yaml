@@ -18,7 +18,7 @@ data:
   eval_size: 300
   seed: 42
   # Where each dataset comes from. `name` selects the row normaliser in
-  # src/cyberft/data.py; `revision` pins a branch, tag or commit.
+  # src/cyberft/loaders.py; `revision` pins a branch, tag or commit.
   sources:
     - name: redteam
       repo: WNT3D/Ultimate-Offensive-Red-Team

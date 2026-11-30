@@ -1,28 +1,27 @@
-# Falcon-H1-Tiny-R-90M QLoRA, single config for T4 smoke + RTX 3090 full train.
+# Falcon-H1-0.5B-Instruct QLoRA, single config for T4 smoke + RTX 3090 full train.
 # 3B files (qlora-3b.yaml, qlora-3b-t4.yaml) stay untouched as legacy.
 #
-# Hub facts (recorded 2026-11-11 from tiiuae/Falcon-H1-Tiny-R-90M config.json
-# + tokenizer_config.json, transformers 4.57.1-era files):
+# Hub facts (recorded 2026-12-01 from tiiuae/Falcon-H1-0.5B-Instruct config.json
+# + tokenizer files, transformers 5.20.2):
 # - architecture: FalconH1ForCausalLM, model_type falcon_h1, hybrid Mamba + attention
-# - vocab_size: 32768 (NOT 65537: the 3B lm_head-misalignment reason does not apply)
-# - tie_word_embeddings: true
-# - hidden 512, 24 layers, 8 attn heads / 2 kv heads, head_dim 64
-# - reasoning delimiters shipped (<thinking>, <tool_call>, <explanation>, ...),
-#   but tokenizer_config.json ships NO chat_template -> model.py Tiny fallback used
-# - layer names (q/k/v/o/in/gate/up/down_proj, out_proj) assumed from 3B family;
-#   re-verify against the loaded model on first smoke (adverse branch: re-derive
-#   skip/target lists, drop lm_head skip under the warn-only rule if unneeded)
+# - vocab_size: 32784; tie_word_embeddings: false (lm_head is a separate tensor)
+# - hidden 1024, 36 layers, 8 attn heads / 2 kv heads, head_dim 64
+# - Mamba: d_state 128, d_ssm 1536, 24 heads, max_position_embeddings 16384
+# - the checkpoint ships chat_template.jinja (<|im_start|> / <|im_end|>), so
+#   build_tokenizer uses it directly and never takes a fallback path
+# - layer names (q/k/v/o/in/gate/up/down_proj, out_proj) match the 3B family;
+#   re-verify against the loaded model on first smoke
 # - max_len 1024 / eval_max_len 512 chosen T4-safe (fp16 SSM stability), not memory
 
 model:
-  id: tiiuae/Falcon-H1-Tiny-R-90M
-  # auto resolves to fp16 on a T4, bf16 on Ampere+. Tiny ships dtype bfloat16.
+  id: tiiuae/Falcon-H1-0.5B-Instruct
+  # auto resolves to fp16 on a T4, bf16 on Ampere+. The checkpoint ships bfloat16.
   dtype: auto
   attn: sdpa          # sdpa | flash_attention_2 (requires flash-attn)
   quant: 4bit         # 4bit: NF4 QLoRA base | none: plain LoRA (probe fallback)
   # out_proj kept: Mamba's out_proj feeds a fused kernel that cannot consume a
-  # quantized weight. lm_head kept as the safe default; the warn-only rule
-  # allows dropping it (vocab 32768 + tied embeddings need no skip).
+  # quantized weight. lm_head kept: vocab 32784 is not 64-aligned, so a 4-bit
+  # lm_head is unsafe (the validator warns rather than fails if either is absent).
   bnb_skip_modules: ["out_proj", "lm_head"]
 
 data:
@@ -68,11 +67,11 @@ lora:
   target_modules: [q_proj, k_proj, v_proj, o_proj, in_proj, gate_proj, up_proj, down_proj]
 
 train:
-  output_dir: outputs/falcon-h1-tiny-cyber
+  output_dir: outputs/falcon-h1-0.5b-cyber
   micro_batch: 1
   grad_accum: 8
   epochs: 1
-  max_steps: 1500    # -1 = full epochs; 100-step probes barely move a 90M model
+  max_steps: 1500    # -1 = full epochs; short probes barely move a 0.5B model
   lr: 1.0e-4         # 2e-4 collapsed into repeating one malformed command
   warmup_ratio: 0.03
   max_grad_norm: 1.0
@@ -95,17 +94,17 @@ train:
   gate_max_new_tokens: 48
 
 export:
-  merged_dir: outputs/falcon-h1-tiny-merged
-  gguf_dir: outputs/gguf-tiny
+  merged_dir: outputs/falcon-h1-0.5b-merged
+  gguf_dir: outputs/gguf-0.5b
   quant: Q8_0
   llama_cpp_dir: vendor/llama.cpp
   llama_cpp_rev: 9fba51d2c9a1b5cb5f0c47986c031334e2d7663a  # pin; keep in sync with the Dockerfile LLAMA_CPP_REV
-  hf_repo:  sourcepirate/falcon-h1-tiny-cyber      # set to push the merged model, e.g. org/falcon-h1-tiny-cyber
+  hf_repo:  sourcepirate/falcon-h1-0.5b-cyber      # set to push the merged model, e.g. org/falcon-h1-0.5b-cyber
 
 wandb:
   enabled: auto       # auto: on with WANDB_API_KEY or WANDB_MODE=online/offline, off in smoke | always | never
   project: falcon-h1-cyber   # WANDB_PROJECT (injected by Goggle) wins when set
   entity: null        # WANDB_ENTITY (injected by Goggle) wins when set
   run_name: null
-  tags: [qlora, falcon-h1-tiny, cyber]
+  tags: [qlora, falcon-h1-0.5b, cyber]
   mode: null          # None -> WANDB_MODE; online | offline | disabled

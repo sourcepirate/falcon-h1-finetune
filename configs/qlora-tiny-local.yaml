@@ -5,10 +5,10 @@
 #   * optim: adamw_torch -> paged_adamw_8bit needs bitsandbytes too.
 #   * dtype: auto   -> amp_dtype() resolves to fp32 off-CUDA, so the whole model
 #                      runs in one dtype (build_args keeps bf16=False, fp16=False).
-# max_steps matches the GPU recipe: at 400 the cosine schedule ends at LR~1e-9
-# and the generation gate rejects the adapter as collapsed.
+# max_steps is -1 (full epochs); the GPU config caps at 1500 steps. A short
+# 400-step run ends at LR~1e-9 and the generation gate rejects the adapter.
 model:
-  id: tiiuae/Falcon-H1-Tiny-R-90M
+  id: tiiuae/Falcon-H1-0.5B-Instruct
   dtype: auto
   attn: sdpa
   quant: none
@@ -56,7 +56,7 @@ lora:
   target_modules: [q_proj, k_proj, v_proj, o_proj, in_proj, gate_proj, up_proj, down_proj]
 
 train:
-  output_dir: outputs/falcon-h1-tiny-cyber-local
+  output_dir: outputs/falcon-h1-0.5b-cyber-local
   micro_batch: 1
   grad_accum: 8
   epochs: 2
@@ -67,7 +67,7 @@ train:
   warmup_ratio: 0.03
   max_grad_norm: 1.0
   optim: adamw_torch
-  # No gradient checkpointing: 91M fp32 is ~364MB, so recomputation buys no
+  # No gradient checkpointing: 0.5B fp32 is ~2GB, so recomputation buys no
   # memory here, and the extra graph passes are what trip MPS command-buffer
   # hangs on the M2 Max (M1 Max tolerated them; the studio did not).
   gradient_checkpointing: false
@@ -88,8 +88,8 @@ train:
   gate_max_new_tokens: 48
 
 export:
-  merged_dir: outputs/falcon-h1-tiny-merged-local
-  gguf_dir: outputs/gguf-tiny-local
+  merged_dir: outputs/falcon-h1-0.5b-merged-local
+  gguf_dir: outputs/gguf-0.5b-local
   quant: Q8_0
   llama_cpp_dir: vendor/llama.cpp
   llama_cpp_rev: 9fba51d2c9a1b5cb5f0c47986c031334e2d7663a
@@ -100,4 +100,4 @@ wandb:
   project: falcon-h1-cyber
   entity: null
   run_name: null
-  tags: [qlora, falcon-h1-tiny, cyber, local-mps]
+  tags: [qlora, falcon-h1-0.5b, cyber, local-mps]

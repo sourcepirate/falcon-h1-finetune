@@ -1,4 +1,8 @@
 # Tiny-R-90M Repurpose + Docker + GHCR
+
+> **Superseded 2026-12-01:** the production target is now
+> `tiiuae/Falcon-H1-0.5B-Instruct`. This brief is kept as the 90M design record.
+
 * **Author:** egm-synthesizer (swarm blocked: all 6 lenses `not run`, brief compiled by direct inspection of README, Makefile, pyproject, both YAML configs, `model.py`, `config.py`, `train.py`, `ci.yml`)
 * **Date:** 2026-11-10
 

@@ -2,19 +2,20 @@
 
 ## Overview
 
-Core Python package for QLoRA fine-tuning of Falcon-H1-3B-Instruct on seven
-red-team / cyber-security datasets. Pipeline: YAML config -> per-dataset
-loaders -> fingerprinted Arrow cache -> single-precision Trainer
-(`bf16=False, fp16=False`) -> LoRA adapter -> per-row eval -> GGUF export.
+Core Python package for QLoRA fine-tuning of Falcon-H1-0.5B-Instruct (0.5B
+primary; 3B configs are legacy) on seven red-team / cyber-security datasets.
+Pipeline: YAML config -> per-dataset loaders -> fingerprinted Arrow cache ->
+single-precision Trainer (`bf16=False, fp16=False`) -> LoRA adapter -> per-row
+eval -> GGUF export.
 
 ## Interface
 
 - `config.py`: `SourceConfig`, `ModelConfig` (`quant: 4bit|none` for QLoRA vs plain-LoRA base), `DataConfig`, `LoraConfig`, `TrainConfig` (`report_to` must not contain `"wandb"`), `ExportConfig` (`llama_cpp_rev` pin consumed by the clone step), `WandbConfig` (`enabled: auto|always|never`, env wins), `Config` (with `validate()`), `load_config(path)`, `warmup_steps(cfg, train_rows)`, `with_train(cfg, **changes)`, `with_data(cfg, **changes)`, `with_export(cfg, **changes)`, `with_wandb(cfg, **changes)`
-- `args.py`: `build_parser()` — subcommands `data/train/eval/export/push/info`; `train` takes `--wandb/--no-wandb`
+- `args.py`: `build_parser()` — subcommands `data/train/eval/export/push/info` (default config `configs/qlora-tiny.yaml`); `train` takes `--wandb/--no-wandb`
 - `cli.py`: `run(args) -> int` (dispatches subcommands), `main(argv) -> int` (logging setup, `CyberftError` -> exit 1, `KeyboardInterrupt` -> 130)
 - `errors.py`: `CyberftError`, `ConfigError`, `NotBuiltError`, `DependencyError`, `TrackingError`, `DegenerateOutputError`, `NonFiniteLossError`
 - `loaders.py`: `LoaderBase`, `RedTeamLoader`, `KaliLoader`, `KimiLoader`, `CTILoader`, `ExploitDBLoader`, `LinuxCommandsLoader`, `DebianLoader`, `LOADERS`, `get_loader(name)`, `build_messages(cfg)`, `RenderSplitPipeline` (`run()`, `render_row()`, `tokenize_row()`), `render_and_split(cfg, tokenizer, dataset, eval_size)`, `build(cfg, tokenizer, smoke)`, `fingerprint(cfg, smoke)`, `content_hash(splits)`, `manifest(cfg, splits, smoke)`, `prepare_data(cfg, smoke, force, tokenizer)`, `data_manifest(cfg, smoke)`
-- `model.py`: `resolve_device()` (cuda > mps > cpu), `amp_dtype(cfg)` (fp32 off-CUDA where there is no AMP), `build_tokenizer(cfg)` (Tiny fallback template `TINY_FALLBACK_CHAT_TEMPLATE` when the Hub ships none), `build_model(cfg)` (plain base when `model.quant == "none"`), `attach_adapter(cfg, adapter_dir)`
+- `model.py`: `resolve_device()` (cuda > mps > cpu), `amp_dtype(cfg)` (fp32 off-CUDA where there is no AMP), `build_tokenizer(cfg)` (raises when the checkpoint ships no chat template; no fallback template), `build_model(cfg)` (plain base when `model.quant == "none"`), `attach_adapter(cfg, adapter_dir)`
 - `gate.py`: `degenerate_reason(text)` (empty/<8 chars/<3 words/markup soup/bigram<0.35/4-gram x3), `assert_generations(prompts, answers)`, `distinct_bigram_ratio`, `max_ngram_repeats` (torch-free post-train output check)
 - `tracking.py`: `NullTracker`, `WandbTracker` (`log`, `summary`, `finish`, `enabled`), `resolve_enabled(conf, smoke, override, env)`, `metric_name(key)`, `clean_metrics(metrics)`, `final_summary(history, total_steps, global_step)`, `start(conf, smoke, override, process_index, run_config, env)`
 - `train.py`: `FiniteLossCallback`, `MetricsCallback` (after `FiniteLossCallback`), `MpsCacheCallback` (MPS only: empties the Metal allocator cache every 10 steps so a long run does not grow past physical RAM), `run_generation_gate(cfg, trainer, tokenizer)`, `expected_total_steps(cfg, train_rows, smoke)`, `train_dir(cfg, smoke)`, `load_splits(cfg, smoke)`, `build_args(cfg, train_rows, smoke)`, `train(cfg, smoke, *, wandb, push)` (gate then push when `export.hf_repo` set, never in smoke)
@@ -27,7 +28,7 @@ loaders -> fingerprinted Arrow cache -> single-precision Trainer
 
 - `wandb.enabled` in `(auto, always, never)`; `wandb.mode` is None or in `(online, offline, disabled)`; `wandb.project/entity/run_name` non-empty when set; `wandb.tags` has no empty strings; `train.report_to` must not contain `"wandb"` (metrics go through `tracking.py`, not HF's callback).
 
-- `Config.validate`: `model.id` non-empty; `model.dtype` in `(auto, bf16, fp16)`; `model.quant` in `(4bit, none)`; `model.attn` in `(sdpa, flash_attention_2)`; missing `out_proj`/`lm_head` in `bnb_skip_modules` warns (not fails) — hard-fail history assumed Falcon-H1-3B's vocab 65537, but Tiny-R-90M has vocab 32768 with tied embeddings.
+- `Config.validate`: `model.id` non-empty; `model.dtype` in `(auto, bf16, fp16)`; `model.quant` in `(4bit, none)`; `model.attn` in `(sdpa, flash_attention_2)`; missing `out_proj`/`lm_head` in `bnb_skip_modules` warns (not fails) — `out_proj` is mandatory for the Mamba kernel; `lm_head` is unsafe at unaligned vocabs (3B 65537, 0.5B 32784) but a tied-embedding model may not need it.
 - LoRA targets must be non-empty and must not intersect `{out_proj, conv1d}`; `lora.r` positive.
 - Data sources non-empty, no duplicate names, each needs `name` + `repo` with non-empty `splits` and positive `cap`; `parquet` / `subset` mutually exclusive; `max_len >= 128`; `0 < eval_max_len <= max_len`; `eval_size > 0`.
 - Train hyperparams: `lr > 0`, `epochs > 0`, `max_steps == -1` or `> 0`, `micro_batch` / `grad_accum > 0`, `warmup_ratio` in `[0, 1)`, `save` / `eval` / `logging_steps > 0`, `gate_max_new_tokens > 0`; `gate_prompts` non-empty when `generation_gate` is on.
@@ -38,7 +39,7 @@ loaders -> fingerprinted Arrow cache -> single-precision Trainer
 - `LoaderBase` subclass must set `DATASET_NAME` matching `spec.name`, else `TypeError` / `ConfigError`.
 - `LOADERS_VERSION` bump invalidates Arrow cache; `fingerprint` mismatch without `force=True` raises `NotBuiltError` (never silently reuses stale cache).
 - Length filter drops (never truncates) rows exceeding `max_len`; eval rows drawn only from lengths `<= eval_max_len`.
-- `build_tokenizer` raises `RuntimeError` if the model ships no chat template and is not a Tiny model (Tiny ids fall back to `TINY_FALLBACK_CHAT_TEMPLATE`); `amp_dtype(auto)` falls back to fp16 on T4.
+- `build_tokenizer` raises `RuntimeError` if the model ships no chat template (no fallback: official Falcon-H1 instruct checkpoints ship `chat_template.jinja`); `amp_dtype(auto)` falls back to fp16 on T4.
 - `quant == "none"` loads the base without `BitsAndBytesConfig` (plain LoRA path) in both `build_model` and `attach_adapter`.
 - Device: `resolve_device()` picks cuda > mps > cpu. `quant: 4bit` without CUDA raises `DependencyError` (bitsandbytes is CUDA-only) instead of failing inside accelerate; the plain path moves weights with `.to(device)` because `device_map={"": 0}` is a CUDA index. `amp_dtype(auto)` returns fp32 off-CUDA, since `build_args` fixes `bf16=False, fp16=False` and there is no AMP to fall back on. `configs/qlora-tiny-local.yaml` is the MPS/CPU profile (`quant: none`, `optim: adamw_torch`, base `tiiuae/Falcon-H1-0.5B-Instruct` — changing `model.id` changes the data fingerprint, so rebuild the corpus).
 - Single precision end-to-end: `build_args` sets `bf16=False, fp16=False` (no AMP/GradScaler).

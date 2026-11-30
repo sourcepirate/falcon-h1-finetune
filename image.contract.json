@@ -2,7 +2,7 @@
     "name": "falcon-h1-tiny-cyber",
     "image": "ghcr.io/sourcepirate/falcon-h1-tiny:tiny",
     "command": "train -c {config_path} --wandb",
-    "description": "Falcon-H1-Tiny-R-90M QLoRA on cyber-security data, reporting via the stock wandb client.",
+    "description": "Falcon-H1-0.5B-Instruct QLoRA on cyber-security data, reporting via the stock wandb client.",
     "needs_config": true,
     "config_path": "/config/job.yaml",
     "needs_token": true,

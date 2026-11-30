@@ -145,10 +145,10 @@ class Config:
             raise ConfigError(f"model.quant must be one of {QUANT}, got {self.model.quant!r}")
         if self.model.attn not in ATTENTION:
             raise ConfigError(f"model.attn must be one of {ATTENTION}, got {self.model.attn!r}")
-        # 3B heritage: Mamba's out_proj feeds a fused kernel that cannot consume a
-        # 4-bit packed weight, and Falcon-H1-3B's vocab (65537) is not aligned to
-        # bitsandbytes' 4-bit block size. Both are warnings now: Tiny-R-90M has
-        # vocab 32768 with tied embeddings, so a missing skip may be legitimate.
+        # Mamba's out_proj feeds a fused kernel that cannot consume a 4-bit packed
+        # weight, and an unaligned vocab (3B 65537, 0.5B 32784) is unsafe for a
+        # 4-bit lm_head. Both are warnings, not hard failures: a tied-embedding
+        # model may legitimately need neither skip.
         for module, why in (
             ("out_proj", "Mamba's out_proj feeds a fused kernel that cannot consume a 4-bit packed weight"),
             ("lm_head", "an unaligned vocab size breaks bitsandbytes' 4-bit kernels"),

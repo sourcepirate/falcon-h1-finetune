@@ -1,5 +1,9 @@
 # Falcon-H1-Tiny-R-90M Repurpose + Docker + GHCR
 
+> **Superseded 2026-12-01:** the production target is now
+> `tiiuae/Falcon-H1-0.5B-Instruct`. This document is kept as the 90M design
+> record; see `configs/qlora-tiny.yaml` for the current recipe.
+
 * **Author:** Sathya (sourcepirate/falcon-h1-finetune)
 * **Status:** Approved
 * **Date:** 2026-11-10

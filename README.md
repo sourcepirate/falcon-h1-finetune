@@ -1,19 +1,19 @@
-# Falcon-H1-3B Cyber QLoRA
+# Falcon-H1-0.5B Cyber QLoRA
 
 [![CI](https://github.com/sourcepirate/falcon-h1-finetune/actions/workflows/ci.yml/badge.svg)](https://github.com/sourcepirate/falcon-h1-finetune/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/)
-[![Model](https://img.shields.io/badge/model-Falcon--H1--3B-yellow)](https://huggingface.co/tiiuae/Falcon-H1-3B-Instruct)
+[![Model](https://img.shields.io/badge/model-Falcon--H1--0.5B-yellow)](https://huggingface.co/tiiuae/Falcon-H1-0.5B-Instruct)
 
-Fine-tune [Falcon-H1-3B-Instruct](https://huggingface.co/tiiuae/Falcon-H1-3B-Instruct)
+Fine-tune [Falcon-H1-0.5B-Instruct](https://huggingface.co/tiiuae/Falcon-H1-0.5B-Instruct)
 on seven public red-team / cyber-security datasets with QLoRA — one precision
-end-to-end, no AMP, no dtype plumbing.
+end-to-end, no AMP, no dtype plumbing. The 3B configs stay as legacy.
 
 ```bash
 pip install -e ".[train]"
 make smoke   # 400 rows -> 5 steps. Run this before anything else.
-make train   # full run -> outputs/falcon-h1-3b-cyber
+make train   # full run -> outputs/falcon-h1-0.5b-cyber
 make eval    # per-sample loss, worst offenders, non-finite detection
-make export  # merge -> f16 GGUF -> Q4_K_M
+make export  # merge -> Q8_0 GGUF (export.quant)
 ```
 
 ## How it works
@@ -25,7 +25,7 @@ flowchart LR
     CACHE --> TRAIN[Trainer, bf16=False, fp16=False]
     TRAIN --> ADAPTER[LoRA adapter]
     ADAPTER --> EVAL[eval: per-row loss report]
-    ADAPTER --> EXPORT[merge -> GGUF Q4_K_M]
+    ADAPTER --> EXPORT[merge -> GGUF export.quant]
 ```
 
 Seven loader classes (`RedTeam`, `Kali`, `Kimi`, `CTI`, `ExploitDB`,
@@ -50,17 +50,18 @@ the cache instead of silently training on stale rows.
 
 | File | For | Precision | `max_len` |
 |---|---|---|---|
-| `configs/qlora-tiny.yaml` | T4 smoke + RTX 3090 full train (Tiny-R-90M) | auto (fp16 T4 / bf16 Ampere) | 1024 |
+| `configs/qlora-tiny.yaml` | T4 smoke + RTX 3090 full train (0.5B) | auto (fp16 T4 / bf16 Ampere) | 1024 |
+| `configs/qlora-tiny-local.yaml` | Apple-silicon / CPU (0.5B, plain LoRA) | fp32 | 1024 |
 | `configs/qlora-3b.yaml` | Ampere+ (A100, L4, RTX 30xx/40xx), legacy | bf16 | 2048 |
 | `configs/qlora-3b-t4.yaml` | Colab T4, legacy | fp16 | 1024 |
 
-LoRA: `r=32, alpha=16, dropout=0.05`, targets `q/k/v/o/in/gate/up/down_proj`.
+LoRA: `r=16, alpha=16, dropout=0.05`, targets `q/k/v/o/in/gate/up/down_proj`.
 Training: 4-bit NF4 base, `paged_adamw_8bit`, `lr=1e-4`, `max_steps=1500`, cosine schedule
 with warmup capped at the run length. A post-train generation gate runs three
 prompts and refuses empty/repetitive output before anything is pushed.
-`notebooks/run.ipynb` is the T4 entry point (`Run All` with `RUN_TRAIN = False` is safe).
+`notebooks/run.ipynb` is the legacy 3B T4 entry point (`Run All` with `RUN_TRAIN = False` is safe).
 
-## Tiny-R-90M quickstart
+## Falcon-H1-0.5B quickstart
 
 The 3B configs stay readable as legacy. Production runs use the `cyberft` CLI
 directly with `-c` (no `make` needed):
@@ -69,7 +70,7 @@ directly with `-c` (no `make` needed):
 C=configs/qlora-tiny.yaml
 python -m cyberft.cli -c $C info    # verify GPU, dtype, resolved config
 python -m cyberft.cli -c $C data    # build corpus (400 rows + --smoke for the 5-step T4 gate)
-python -m cyberft.cli -c $C train   # full 1-epoch run (add --smoke for the T4 gate)
+python -m cyberft.cli -c $C train   # run capped at train.max_steps (add --smoke for the T4 gate)
 python -m cyberft.cli -c $C eval    # per-row loss gate; exit 1 on any non-finite row
 python -m cyberft.cli -c $C export  # GGUF for export.quant (Q8_0 is written directly)
 python -m cyberft.cli -c $C push    # merge + card + GGUF -> export.hf_repo (needs HF_TOKEN)
@@ -87,14 +88,14 @@ docker run --gpus all ghcr.io/sourcepirate/falcon-h1-tiny:dev train -c configs/q
 GGUF load check (file name tracks `export.quant`):
 
 ```bash
-llama-cli -m outputs/gguf-tiny/model-q8_0.gguf -p "Write a tcpdump command for DNS only" --n-predict 64
+llama-cli -m outputs/gguf-0.5b/model-q8_0.gguf -p "Write a tcpdump command for DNS only" --n-predict 64
 # k-quants (e.g. Q4_K_M) additionally need a built llama-quantize; f16/bf16/q8_0
 # are written by convert_hf_to_gguf.py alone.
 ```
 
 ## CLI
 
-No command requires a flag (`--config`, or `-c`, defaults to `configs/qlora-3b.yaml`):
+No command requires a flag (`--config`, or `-c`, defaults to `configs/qlora-tiny.yaml`):
 
 ```bash
 python -m cyberft.cli info      # gpu, dtype, resolved config, corpus stats
@@ -181,12 +182,17 @@ adapter saves.
 
 ## Operating notes
 
-- **Throughput** (T4, PyTorch Mamba fallback, no `mamba-ssm`): ~0.6 samples/s.
-  Ampere with fused kernels is roughly 4–5× faster.
+- **Throughput** (T4, PyTorch Mamba fallback, no `mamba-ssm`): measure on the
+  target card; Ampere with fused kernels is roughly 4–5× faster.
 - **Resume**: `train.resume: true` picks up the newest checkpoint automatically.
-- **Memory**: 4-bit base + LoRA + gradient checkpointing fits 16 GB at
-  `micro_batch: 1`, `max_len: 2048`. Raise `micro_batch` before `max_len`.
-- **Export RAM**: the CPU bf16 merge needs ~7 GB of host RAM.
+  Use a new `train.output_dir` when switching base models, or the run resumes
+  from an incompatible adapter.
+- **Corpus cache**: `fingerprint()` includes `model.id`; after switching base
+  models, rebuild once with `data --force` (otherwise `NotBuiltError`).
+- **Memory**: 0.5B 4-bit + LoRA fits comfortably in 16 GB at `micro_batch: 1`,
+  `max_len: 1024`. The legacy 3B config is the one that needs `max_len: 2048`.
+  Raise `micro_batch` before `max_len`.
+- **Export RAM**: the CPU bf16 merge needs ~1 GB for 0.5B (~7 GB for 3B).
 - **CI**: ruff, mypy and the CPU tests run on every push; the `image` job builds on PRs (no push) and pushes `:sha`/`:tiny`/`:latest` to GHCR on `main` pushes and `v*` tags. The GPU smoke test
   stays manual (`train -c configs/qlora-tiny.yaml --smoke` in the container).
 
@@ -205,7 +211,7 @@ adapter saves.
 | `ConfigError: train.report_to must not contain "wandb"` | HF callback would finish before the adapter saves | use the `wandb:` section (enabled/project/entity/tags) instead |
 | `TrackingError: wandb.init failed` on Goggle | `inject_wandb` missing or token scope wrong | re-check the image contract flags and the project token |
 | `DependencyError: wandb tracking is enabled but ...` | `--wandb` without the client installed | `pip install -e ".[train]"` or pass `--no-wandb` |
-| `ConfigError: export.hf_repo is not set` | `push` with no repo configured | set `export.hf_repo` in YAML, e.g. `org/falcon-h1-tiny-cyber` |
+| `ConfigError: export.hf_repo is not set` | `push` with no repo configured | set `export.hf_repo` in YAML, e.g. `org/falcon-h1-0.5b-cyber` |
 | `401` from the Hub on `push` | missing or wrong token | export `HF_TOKEN` with write access to the repo |
 | `DependencyError: convert_hf_to_gguf.py not found` | llama.cpp absent outside the image | clone it to `export.llama_cpp_dir` (the image ships it) |
 | `push ... incomplete, missing [...]` | upload did not land (token/scope/network) | fix access and rerun; push never reports a partial repo as success |

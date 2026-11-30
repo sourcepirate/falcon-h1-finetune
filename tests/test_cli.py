@@ -24,3 +24,10 @@ def test_cli_surface_is_minimal():
         "push": ["config", "from_hub", "skip_merge"],
         "info": ["config"],
     }
+
+
+def test_cli_defaults_to_the_primary_model():
+    sys.path.insert(0, str(REPO / "src"))
+    from cyberft.args import build_parser
+
+    assert build_parser().parse_args(["info"]).config == "configs/qlora-tiny.yaml"

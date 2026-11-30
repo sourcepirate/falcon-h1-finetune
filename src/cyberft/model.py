@@ -27,28 +27,6 @@ from .errors import DependencyError
 
 log = logging.getLogger(__name__)
 
-# Fallback chat template for tokenizers that ship none (verified 2026-11-11:
-# tiiuae/Falcon-H1-Tiny-R-90M tokenizer_config.json has no chat_template).
-# Llama-3-style headers built from tokens the Tiny tokenizer owns
-# (<|begin_of_text|>, <|start_header_id|>, <|end_header_id|>, <|eot_id|>).
-TINY_FALLBACK_CHAT_TEMPLATE = (
-    "{%- for message in messages %}"
-    "{%- if message['role'] == 'system' %}"
-    "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\n"
-    "{{ message['content'] }}<|eot_id|>"
-    "{%- elif message['role'] == 'user' %}"
-    "<|start_header_id|>user<|end_header_id|>\n\n"
-    "{{ message['content'] }}<|eot_id|>"
-    "{%- elif message['role'] == 'assistant' %}"
-    "<|start_header_id|>assistant<|end_header_id|>\n\n"
-    "{{ message['content'] }}<|eot_id|>"
-    "{%- endif %}"
-    "{%- endfor %}"
-    "{%- if add_generation_prompt %}"
-    "<|start_header_id|>assistant<|end_header_id|>\n\n"
-    "{%- endif %}"
-)
-
 
 def resolve_device() -> torch.device:
     """Best device this machine actually has: cuda > mps > cpu.
@@ -81,13 +59,19 @@ def amp_dtype(cfg: Config) -> torch.dtype:
 
 
 def build_tokenizer(cfg: Config) -> PreTrainedTokenizerBase:
+    """Load the checkpoint tokenizer and require a chat template.
+
+    Every official Falcon-H1 instruct checkpoint ships ``chat_template.jinja``
+    (transformers >= 4.45 loads it into ``tokenizer.chat_template``). There is
+    deliberately no fallback: a substitute template trains the adapter on a
+    format the base model was not trained on.
+    """
     tokenizer = AutoTokenizer.from_pretrained(cfg.model.id)
     if tokenizer.chat_template is None:
-        if "tiny" in cfg.model.id.lower():
-            log.info("no chat template shipped; using Tiny fallback template")
-            tokenizer.chat_template = TINY_FALLBACK_CHAT_TEMPLATE
-        else:
-            raise RuntimeError(f"{cfg.model.id} ships no chat template")
+        raise RuntimeError(
+            f"{cfg.model.id} ships no chat template; use an instruct checkpoint "
+            "that includes chat_template.jinja, or set tokenizer.chat_template"
+        )
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
     return tokenizer

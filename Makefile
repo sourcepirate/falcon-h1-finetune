@@ -1,5 +1,5 @@
 PY      ?= python
-CONFIG  ?= configs/qlora-3b.yaml
+CONFIG  ?= configs/qlora-tiny.yaml
 T4CONFIG ?= configs/qlora-3b-t4.yaml
 
 .PHONY: install install-colab install-fast data smoke smoke-t4 train train-t4 eval export info test lint format lock clean

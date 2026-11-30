@@ -26,7 +26,7 @@ def _front_matter(card: str) -> dict:
 
 def test_front_matter_has_hub_metadata():
     front = _front_matter(_card())
-    assert front["base_model"] == "tiiuae/Falcon-H1-Tiny-R-90M"
+    assert front["base_model"] == "tiiuae/Falcon-H1-0.5B-Instruct"
     assert front["library_name"] == "transformers"
     assert front["pipeline_tag"] == "text-generation"
     assert front["license"] == "other"

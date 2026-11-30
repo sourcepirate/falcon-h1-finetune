@@ -46,7 +46,7 @@ class _FakeApi:
         return sorted(remote)
 
 
-def _cfg(tmp_path, repo="org/falcon-h1-tiny-cyber"):
+def _cfg(tmp_path, repo="org/falcon-h1-0.5b-cyber"):
     cfg = with_export(
         load_config(TINY), hf_repo=repo, merged_dir=tmp_path / "merged", gguf_dir=tmp_path / "gguf"
     )
@@ -109,13 +109,13 @@ def test_push_uploads_weights_card_and_gguf(tmp_path, monkeypatch):
 
     fake.upload_folder = _folder  # type: ignore[method-assign]
 
-    assert hub.push(cfg) == "org/falcon-h1-tiny-cyber"
+    assert hub.push(cfg) == "org/falcon-h1-0.5b-cyber"
     assert seen == {"card": True, "config": True}
-    assert fake.created == [{"repo_id": "org/falcon-h1-tiny-cyber", "repo_type": "model", "exist_ok": True}]
-    assert fake.folders == [{"repo_id": "org/falcon-h1-tiny-cyber", "folder_path": str(merged)}]
+    assert fake.created == [{"repo_id": "org/falcon-h1-0.5b-cyber", "repo_type": "model", "exist_ok": True}]
+    assert fake.folders == [{"repo_id": "org/falcon-h1-0.5b-cyber", "folder_path": str(merged)}]
     assert fake.files == [
         {
-            "repo_id": "org/falcon-h1-tiny-cyber",
+            "repo_id": "org/falcon-h1-0.5b-cyber",
             "local": str(gguf),
             "remote": gguf.name,
         }
@@ -170,8 +170,8 @@ def test_push_from_hub_repairs_without_weights_upload(tmp_path, monkeypatch):
     monkeypatch.setattr(hub, "HfApi", lambda: fake)
     monkeypatch.setattr(export_mod, "merge", lambda *a, **k: (_ for _ in ()).throw(AssertionError("merged")))
 
-    assert hub.push(cfg, from_hub=True) == "org/falcon-h1-tiny-cyber"
-    assert downloaded["repo_id"] == "org/falcon-h1-tiny-cyber"
+    assert hub.push(cfg, from_hub=True) == "org/falcon-h1-0.5b-cyber"
+    assert downloaded["repo_id"] == "org/falcon-h1-0.5b-cyber"
     assert downloaded["ignore"] == ["*.gguf"]
     assert fake.folders == []  # weights stay untouched
     assert {entry["remote"] for entry in fake.files} == {
@@ -190,7 +190,7 @@ def test_push_skip_merge_reuses_directory(tmp_path, monkeypatch):
     monkeypatch.setattr(hub, "HfApi", lambda: fake)
     monkeypatch.setattr(export_mod, "merge", lambda *a, **k: (_ for _ in ()).throw(AssertionError("merged")))
 
-    assert hub.push(cfg, skip_merge=True) == "org/falcon-h1-tiny-cyber"
+    assert hub.push(cfg, skip_merge=True) == "org/falcon-h1-0.5b-cyber"
     assert fake.folders[0]["folder_path"] == str(merged)
 
 

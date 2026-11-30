@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "cyberft"
 version = "0.7.0"
-description = "QLoRA fine-tuning of Falcon-H1-3B-Instruct on red-team / cyber-security data"
+description = "QLoRA fine-tuning of Falcon-H1 models (0.5B primary, 3B legacy) on red-team / cyber-security data"
 readme = "README.md"
 requires-python = ">=3.11"
 # Nothing is importable-time mandatory, so `pip install cyberft` stays light; the

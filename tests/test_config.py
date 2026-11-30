@@ -149,13 +149,31 @@ TINY_CONFIG = REPO / "configs" / "qlora-tiny.yaml"
 def test_tiny_config_is_valid_and_matches_3b_sources():
     full = load_config(CONFIG)
     tiny = load_config(TINY_CONFIG)
-    assert tiny.model.id == "tiiuae/Falcon-H1-Tiny-R-90M"
+    assert tiny.model.id == "tiiuae/Falcon-H1-0.5B-Instruct"
     assert tiny.model.quant in ("4bit", "none")
     assert [s.name for s in tiny.data.sources] == [s.name for s in full.data.sources]
     assert len(tiny.data.sources) == 7
     assert tiny.data.eval_max_len <= tiny.data.max_len
     # llama.cpp is pinned for GGUF conversion; the legacy 3B configs stay unpinned.
     assert isinstance(tiny.export.llama_cpp_rev, str) and len(tiny.export.llama_cpp_rev) == 40
+
+
+CONFIGS = sorted((REPO / "configs").glob("*.yaml"))
+EXPECTED_MODELS = {
+    "qlora-3b.yaml": "tiiuae/Falcon-H1-3B-Instruct",
+    "qlora-3b-t4.yaml": "tiiuae/Falcon-H1-3B-Instruct",
+    "qlora-tiny.yaml": "tiiuae/Falcon-H1-0.5B-Instruct",
+    "qlora-tiny-local.yaml": "tiiuae/Falcon-H1-0.5B-Instruct",
+}
+EXPECTED_SOURCES = {"redteam", "kali", "kimi", "cti", "exploitdb", "linuxcmd", "debian"}
+
+
+@pytest.mark.parametrize("path", CONFIGS, ids=lambda path: path.name)
+def test_every_shipped_config_is_valid(path):
+    cfg = load_config(path)
+    assert cfg.model.id == EXPECTED_MODELS[path.name]
+    assert {source.name for source in cfg.data.sources} == EXPECTED_SOURCES
+    assert cfg.data.eval_max_len <= cfg.data.max_len
 
 
 def test_bad_quant_is_rejected(tmp_path):
